@@ -1,0 +1,11 @@
+:where(strobe-tuner) {
+  display: block;
+  block-size: 12rem;
+  min-inline-size: 0;
+}
+
+:where(strobe-tuner > canvas) {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
