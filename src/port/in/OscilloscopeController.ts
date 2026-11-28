@@ -1,28 +1,33 @@
-import { Oscilloscope } from '../../domain/Oscilloscope';
+import { StrobeAnalyzer } from '../../domain/StrobeAnalyzer';
 import { AudioInput } from '../out/AudioInput';
 
 export class OscilloscopeController {
   private readonly audioInput = new AudioInput();
-  private oscilloscope: Oscilloscope | undefined;
+  private analyzer: StrobeAnalyzer | undefined;
+
+  constructor(private readonly referenceFrequencies: readonly number[]) {}
 
   get running(): boolean {
     return this.audioInput.running;
   }
 
+  get inputRms(): number {
+    return this.analyzer?.inputRms ?? 0;
+  }
+
   start(): Promise<void> {
     return this.audioInput.start((samples, sampleRate) => {
-      this.oscilloscope ??= new Oscilloscope(sampleRate);
-      this.oscilloscope.push(samples);
+      this.analyzer ??= new StrobeAnalyzer(sampleRate, this.referenceFrequencies);
+      this.analyzer.push(samples);
     });
   }
 
   stop(): Promise<void> {
-    this.oscilloscope = undefined;
+    this.analyzer = undefined;
     return this.audioInput.stop();
   }
 
-  read(outputWindow: number[] | Float32Array, referenceHz: number): void {
-    if (this.oscilloscope) this.oscilloscope.read(outputWindow, referenceHz);
-    else outputWindow.fill(0);
+  profileFor(referenceHz: number): Readonly<Float32Array> | undefined {
+    return this.analyzer?.profileFor(referenceHz);
   }
 }

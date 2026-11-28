@@ -1,0 +1,26 @@
+.guitar-notes-layout {
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+}
+
+.guitar-notes-layout > strobe-tuner {
+  --scope-top: 10px;
+  --scope-right: 94px;
+  --scope-bottom: 10px;
+  --scope-left: 94px;
+  --note-top: auto;
+  --label-inset: 16px;
+  --reference-size: 11px;
+  font-size: 24px;
+}
+
+@media (max-width: 700px) {
+  .guitar-notes-layout > strobe-tuner {
+    --scope-top: 7px;
+    --scope-right: 75px;
+    --scope-bottom: 7px;
+    --scope-left: 60px;
+    --label-inset: 10px;
+    --reference-size: 10px;
+    font-size: 22px;
+  }
+}

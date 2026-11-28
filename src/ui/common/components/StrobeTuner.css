@@ -1,0 +1,52 @@
+:where(strobe-tuner) {
+  --scope-top: 46px;
+  --scope-right: 10px;
+  --scope-bottom: 12px;
+  --scope-left: 10px;
+  --note-top: 12px;
+  --label-inset: var(--scope-left);
+  --reference-size: 9px;
+  position: relative;
+  display: block;
+  block-size: 12rem;
+  min-inline-size: 0;
+  font-size: clamp(12px, 1.35vw, 22px);
+  font-weight: 550;
+}
+
+:where(strobe-tuner > canvas) {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+:where(strobe-tuner)::after {
+  content: '';
+  position: absolute;
+  inset: var(--scope-top) var(--scope-right) var(--scope-bottom) var(--scope-left);
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 3px, #0003 3px 4px),
+    linear-gradient(#ffffff10, #ffffff10) center / 1px 100% no-repeat;
+  box-shadow: inset 0 0 12px #0008;
+  pointer-events: none;
+}
+
+@media (max-width: 1000px) {
+  :where(strobe-tuner) {
+    --scope-top: 38px;
+    --scope-right: 5px;
+    --scope-left: 5px;
+    --note-top: 10px;
+  }
+}
+
+@media (max-width: 700px) {
+  :where(strobe-tuner) {
+    --scope-top: 44px;
+    --scope-right: 12px;
+    --scope-left: 12px;
+    --reference-size: 10px;
+    font-size: 22px;
+  }
+}

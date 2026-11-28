@@ -1,0 +1,91 @@
+body {
+  margin: 0;
+  background: #0b0e12;
+}
+
+tuner-page {
+  --control-accent: #a2f0d1;
+  --focus-ring: #77dfc2;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 12px;
+  block-size: 100vh;
+  block-size: 100dvh;
+  min-block-size: 400px;
+  padding: clamp(8px, 2vw, 20px);
+  color-scheme: dark;
+  color: #e5eaf0;
+  font: 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.tuner-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  justify-content: space-between;
+}
+
+.tuning-hint {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  color: #9caeae;
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.guitar-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-block-size: 40px;
+  color: #a0b2b4;
+  cursor: pointer;
+}
+
+.guitar-mode input {
+  inline-size: 15px;
+  block-size: 15px;
+  margin: 0;
+  accent-color: var(--control-accent);
+  cursor: pointer;
+}
+
+.guitar-mode input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+.tuner-layout-slot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+:where(.tuner-layout) {
+  --panel-line: #252e37;
+  display: grid;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--panel-line);
+  border-radius: 10px;
+  background: var(--panel-line);
+}
+
+.tuner-layout > strobe-tuner {
+  block-size: auto;
+  min-block-size: 0;
+}
+
+@media (max-width: 700px) {
+  :where(.tuner-layout) {
+    border-radius: 6px;
+  }
+}

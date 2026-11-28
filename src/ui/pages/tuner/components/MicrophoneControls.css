@@ -1,0 +1,61 @@
+.microphone-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.microphone-controls button {
+  display: grid;
+  place-items: center;
+  inline-size: 60px;
+  block-size: 40px;
+  padding: 0;
+  border: 1px solid var(--control-accent);
+  border-radius: 7px;
+  background: var(--control-accent);
+  color: #10251d;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+
+.microphone-controls button::before {
+  content: '';
+  inline-size: 12px;
+  block-size: 12px;
+  background: currentColor;
+  clip-path: polygon(12% 0, 100% 50%, 12% 100%);
+}
+
+.microphone-controls button:hover {
+  background: #c0ffe5;
+}
+
+.microphone-controls button.running {
+  border-color: #446b5b;
+  background: #243b33;
+  color: var(--control-accent);
+}
+
+.microphone-controls button.running:hover {
+  border-color: var(--focus-ring);
+}
+
+.microphone-controls button.running::before {
+  clip-path: none;
+  border-radius: 1px;
+}
+
+.microphone-controls button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+.microphone-controls button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.microphone-controls [role="status"] {
+  color: #f0afaf;
+}
