@@ -34,7 +34,9 @@ export class TunerPage extends HTMLElement {
 
     const tuningHint = document.createElement('p');
     tuningHint.className = 'tuning-hint';
-    tuningHint.append('Still = in tune', document.createElement('br'), '← Flat · Sharp →');
+    const stillHint = document.createElement('span');
+    stillHint.textContent = 'Still = in tune';
+    tuningHint.append(stillHint, document.createElement('br'), '← Flat · Sharp →');
 
     const modeLabel = document.createElement('label');
     modeLabel.className = 'guitar-mode';

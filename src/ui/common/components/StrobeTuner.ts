@@ -7,7 +7,7 @@ const BYTES_PER_PIXEL = 4;
 const BRIGHTNESS_GAMMA = 1.7;
 const SCOPE_RADIUS = 4;
 const SCOPE_RGB = [8, 13, 18] as const;
-const CELL_TOP_RGB = [19, 26, 34] as const;
+const CELL_TOP_RGB = [22, 30, 39] as const;
 const CHROMATIC_RGB = [120, 156, 170] as const;
 
 type RgbColor = readonly [red: number, green: number, blue: number];
@@ -129,7 +129,7 @@ export class StrobeTuner extends HTMLElement {
       sideInset: cssLengthInCanvasPixels('--label-inset'),
       noteTop,
       noteFont: `${style.fontWeight} ${fontSize}px ${style.fontFamily}`,
-      octaveFont: `400 ${fontSize * 0.55}px ${style.fontFamily}`,
+      octaveFont: `400 ${fontSize * 0.6}px ${style.fontFamily}`,
       frequencyTop: noteTop + (fontSize - frequencyFontSize) / 2,
       frequencyFont: `${frequencyFontSize}px ui-monospace, monospace`,
     };
@@ -169,7 +169,7 @@ export class StrobeTuner extends HTMLElement {
       : CELL_TOP_RGB;
     const cellBackground = context.createLinearGradient(0, 0, 0, canvas.height);
     cellBackground.addColorStop(0, `rgb(${cellTop.join(', ')})`);
-    cellBackground.addColorStop(1, '#0d131a');
+    cellBackground.addColorStop(1, '#10161e');
     context.fillStyle = cellBackground;
     context.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -196,13 +196,13 @@ export class StrobeTuner extends HTMLElement {
     const { pitchName, octaveText } = this.note;
     const guitarAccent = guitarColor ? `rgb(${guitarColor.join(', ')})` : undefined;
 
-    context.fillStyle = guitarAccent ?? '#a1b0bf';
+    context.fillStyle = guitarAccent ?? '#c4d0dc';
     context.font = noteFont;
     context.textBaseline = 'top';
     context.textAlign = 'left';
     context.fillText(pitchName, sideInset, noteTop);
     const octaveLeft = sideInset + context.measureText(pitchName).width + 2 * pixelRatio;
-    context.fillStyle = guitarAccent ?? '#586c7c';
+    context.fillStyle = guitarAccent ?? '#8a9dad';
     context.font = octaveFont;
     context.fillText(octaveText, octaveLeft, noteTop + pixelRatio);
     const frequencyRight = canvas.width - sideInset;
@@ -210,7 +210,7 @@ export class StrobeTuner extends HTMLElement {
     const frequencyWidth = frequencyRight - noteRight - 4 * pixelRatio;
     if (frequencyWidth <= 0) return;
 
-    context.fillStyle = '#8194a3';
+    context.fillStyle = '#a0b1bd';
     context.font = frequencyFont;
     context.textAlign = 'right';
     const preciseHz = this.referenceHz.toFixed(2);

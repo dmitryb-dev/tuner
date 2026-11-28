@@ -9,10 +9,10 @@
   display: grid;
   place-items: center;
   inline-size: 60px;
-  block-size: 40px;
+  block-size: 44px;
   padding: 0;
   border: 1px solid var(--control-accent);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--control-accent);
   color: #10251d;
   cursor: pointer;
@@ -57,5 +57,8 @@
 }
 
 .microphone-controls [role="status"] {
+  min-inline-size: 0;
   color: #f0afaf;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
