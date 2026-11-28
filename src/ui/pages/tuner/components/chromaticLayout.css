@@ -1,10 +1,10 @@
 .chromatic-layout {
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--chromatic-pitches), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--chromatic-octaves), minmax(0, 1fr));
 }
 
 .chromatic-layout--mobile {
-  grid-template-columns: repeat(12, 100%);
+  grid-template-columns: repeat(var(--chromatic-pitches), 100%);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;

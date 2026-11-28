@@ -1,12 +1,13 @@
-import type { OscilloscopeController } from '../../../../port/in/OscilloscopeController';
+import type { CaptureChange, StrobeController } from '../../../../port/in/StrobeController';
 import './MicrophoneControls.css';
 
 export class MicrophoneControls {
   readonly element = document.createElement('div');
   private readonly button = document.createElement('button');
   private readonly status = document.createElement('span');
+  private unsubscribeFromCapture: (() => void) | undefined;
 
-  constructor(private readonly controller: OscilloscopeController) {
+  constructor(private readonly controller: StrobeController) {
     this.element.className = 'microphone-controls';
     this.button.type = 'button';
     this.button.id = 'microphone';
@@ -18,17 +19,21 @@ export class MicrophoneControls {
     this.button.addEventListener('click', () => { void this.toggleCapture(); });
   }
 
-  stop(): void {
-    void this.controller.stop().catch(console.error);
+  connect(): void {
+    this.unsubscribeFromCapture = this.controller.observeCapture(this.onCaptureChanged);
     this.updateButton();
+  }
+
+  disconnect(): void {
+    this.unsubscribeFromCapture?.();
+    this.unsubscribeFromCapture = undefined;
   }
 
   private async toggleCapture(): Promise<void> {
     this.button.disabled = true;
     this.status.textContent = '';
     try {
-      if (this.controller.running) await this.controller.stop();
-      else await this.controller.start();
+      await this.controller.toggleCapture();
     } catch (error) {
       this.status.textContent = error instanceof Error ? error.message : 'Microphone capture failed.';
     } finally {
@@ -36,6 +41,13 @@ export class MicrophoneControls {
       this.button.disabled = false;
     }
   }
+
+  private readonly onCaptureChanged = (change: CaptureChange): void => {
+    this.updateButton();
+    this.status.textContent = change === 'disconnected'
+      ? 'Microphone disconnected. Press Start to reconnect.'
+      : '';
+  };
 
   private updateButton(): void {
     const { running } = this.controller;

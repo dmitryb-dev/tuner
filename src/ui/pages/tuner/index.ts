@@ -1,24 +1,20 @@
-import { TUNER_FREQUENCIES } from '../../../domain/music';
-import { OscilloscopeController } from '../../../port/in/OscilloscopeController';
+import type { TunerNote } from '../../../domain/music';
+import type { StrobeController } from '../../../port/in/StrobeController';
 import type { StrobeTuner } from '../../common/components/StrobeTuner';
-import { createDesktopChromaticLayout, createMobileChromaticLayout } from './components/ChromaticLayout';
-import { createGuitarNotesLayout } from './components/GuitarNotesLayout';
+import { createChromaticLayout } from './components/chromaticLayout';
+import { createGuitarNotesLayout } from './components/guitarNotesLayout';
 import { MicrophoneControls } from './components/MicrophoneControls';
 import './index.css';
 
-const FRAME_INTERVAL_MS = 1000 / 30;
-const MIN_INPUT_RMS = 0.0003;
-const AUTO_GAIN_RMS_SCALE = 2.5;
-const AUTO_GAIN_FLOOR = 0.001;
+const REDRAW_INTERVAL_MS = 1000 / 30;
 
-export class Tuner extends HTMLElement {
-  private readonly controller = new OscilloscopeController(TUNER_FREQUENCIES);
-  private readonly microphone = new MicrophoneControls(this.controller);
+export class TunerPage extends HTMLElement {
+  private readonly microphoneControls: MicrophoneControls;
   private readonly mobileViewport = window.matchMedia('(max-width: 700px)');
-  private readonly guitarOnly = document.createElement('input');
+  private readonly guitarCheckbox = document.createElement('input');
   private readonly toolbar = document.createElement('div');
-  private readonly layoutSlot = document.createElement('div');
-  private readonly tuners = new Map<string, StrobeTuner>();
+  private readonly layoutContainer = document.createElement('div');
+  private readonly tunersByNote = new Map<string, StrobeTuner>();
   private readonly visibleTuners = new Set<StrobeTuner>();
   private readonly visibilityObserver = new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -28,71 +24,78 @@ export class Tuner extends HTMLElement {
     }
   });
 
-  private frameTimer: number | undefined;
+  private redrawTimer: number | undefined;
 
-  constructor() {
+  constructor(private readonly controller: StrobeController) {
     super();
-    this.guitarOnly.type = 'checkbox';
-    this.guitarOnly.addEventListener('change', this.showLayout);
+    this.microphoneControls = new MicrophoneControls(controller);
+    this.guitarCheckbox.type = 'checkbox';
+    this.guitarCheckbox.addEventListener('change', this.renderSelectedLayout);
 
-    const hint = document.createElement('p');
-    hint.className = 'tuning-hint';
-    hint.append('Still = in tune', document.createElement('br'), '← Flat · Sharp →');
+    const tuningHint = document.createElement('p');
+    tuningHint.className = 'tuning-hint';
+    tuningHint.append('Still = in tune', document.createElement('br'), '← Flat · Sharp →');
 
     const modeLabel = document.createElement('label');
     modeLabel.className = 'guitar-mode';
-    modeLabel.append(this.guitarOnly, 'Guitar');
+    modeLabel.append(this.guitarCheckbox, 'Guitar');
 
     this.toolbar.className = 'tuner-toolbar';
-    this.toolbar.append(this.microphone.element, hint, modeLabel);
-    this.layoutSlot.className = 'tuner-layout-slot';
+    this.toolbar.append(this.microphoneControls.element, tuningHint, modeLabel);
+    this.layoutContainer.className = 'tuner-layout-slot';
   }
 
   connectedCallback(): void {
-    if (this.toolbar.parentNode !== this) this.append(this.toolbar, this.layoutSlot);
-    this.mobileViewport.addEventListener('change', this.useViewportDefault);
+    if (this.toolbar.parentNode !== this) this.append(this.toolbar, this.layoutContainer);
+    this.microphoneControls.connect();
+    this.mobileViewport.addEventListener('change', this.resetLayoutForViewport);
     window.addEventListener('pagehide', this.stopCapture);
-    this.useViewportDefault();
+    this.resetLayoutForViewport();
 
-    this.frameTimer = window.setInterval(() => {
-      if (this.visibleTuners.size === 0) return;
-
-      const inputRms = this.controller.inputRms;
-      const gain = inputRms > MIN_INPUT_RMS
-        ? 1 / Math.max(inputRms * AUTO_GAIN_RMS_SCALE, AUTO_GAIN_FLOOR)
-        : 0;
-      for (const tuner of this.visibleTuners) tuner.draw(gain);
-    }, FRAME_INTERVAL_MS);
+    this.redrawTimer = window.setInterval(this.drawVisibleTuners, REDRAW_INTERVAL_MS);
   }
 
   disconnectedCallback(): void {
-    window.clearInterval(this.frameTimer);
-    this.frameTimer = undefined;
-    this.mobileViewport.removeEventListener('change', this.useViewportDefault);
+    window.clearInterval(this.redrawTimer);
+    this.redrawTimer = undefined;
+    this.microphoneControls.disconnect();
+    this.mobileViewport.removeEventListener('change', this.resetLayoutForViewport);
     window.removeEventListener('pagehide', this.stopCapture);
     this.stopObservingTuners();
     this.stopCapture();
   }
 
-  private readonly useViewportDefault = (): void => {
-    this.guitarOnly.checked = this.mobileViewport.matches;
-    this.showLayout();
+  private readonly drawVisibleTuners = (): void => {
+    if (this.visibleTuners.size === 0) return;
+    if (!this.controller.running) {
+      for (const tuner of this.visibleTuners) tuner.clear();
+      return;
+    }
+
+    const displayGain = this.controller.displayGain;
+    for (const tuner of this.visibleTuners) {
+      const profile = displayGain > 0 ? this.controller.profileFor(tuner.referenceHz) : undefined;
+      tuner.draw(profile, displayGain);
+    }
+  };
+
+  private readonly resetLayoutForViewport = (): void => {
+    this.guitarCheckbox.checked = this.mobileViewport.matches;
+    this.renderSelectedLayout();
   };
 
   private readonly stopCapture = (): void => {
-    this.microphone.stop();
+    void this.controller.stop().catch(console.error);
   };
 
-  private readonly showLayout = (): void => {
+  private readonly renderSelectedLayout = (): void => {
     this.stopObservingTuners();
 
-    const createChromaticLayout = this.mobileViewport.matches
-      ? createMobileChromaticLayout
-      : createDesktopChromaticLayout;
-    const createLayout = this.guitarOnly.checked ? createGuitarNotesLayout : createChromaticLayout;
-    const layout = createLayout(this.tunerForNote);
+    const layout = this.guitarCheckbox.checked
+      ? createGuitarNotesLayout(this.getOrCreateTuner)
+      : createChromaticLayout(this.getOrCreateTuner, this.mobileViewport.matches);
 
-    this.layoutSlot.replaceChildren(layout);
+    this.layoutContainer.replaceChildren(layout);
     for (const tuner of layout.querySelectorAll<StrobeTuner>('strobe-tuner')) {
       this.visibilityObserver.observe(tuner);
     }
@@ -104,13 +107,12 @@ export class Tuner extends HTMLElement {
     this.visibleTuners.clear();
   }
 
-  private readonly tunerForNote = (note: string): StrobeTuner => {
-    let tuner = this.tuners.get(note);
+  private readonly getOrCreateTuner = (note: TunerNote): StrobeTuner => {
+    let tuner = this.tunersByNote.get(note.name);
     if (!tuner) {
       tuner = document.createElement('strobe-tuner') as StrobeTuner;
-      tuner.setAttribute('note', note);
-      tuner.setController(this.controller);
-      this.tuners.set(note, tuner);
+      tuner.setAttribute('note', note.name);
+      this.tunersByNote.set(note.name, tuner);
     }
     return tuner;
   };

@@ -1,5 +1,5 @@
 .guitar-notes-layout {
-  grid-template-rows: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--guitar-notes), minmax(0, 1fr));
 }
 
 .guitar-notes-layout > strobe-tuner {

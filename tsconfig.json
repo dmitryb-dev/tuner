@@ -2,12 +2,17 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+
+    // Vite bundles the browser modules.
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "types": ["vite/client"],
+    "isolatedModules": true,
+
+    // Node tests import source modules directly using .ts extensions.
+    "allowImportingTsExtensions": true,
     "strict": true,
-    "noEmit": true,
-    "isolatedModules": true
+    "noEmit": true
   },
   "include": ["src"]
 }

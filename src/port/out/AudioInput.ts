@@ -1,11 +1,12 @@
-import captureProcessorUrl from './AudioCaptureProcessor.ts?worker&url';
-
 type SampleHandler = (samples: Float32Array, sampleRate: number) => void;
 
 type CaptureSession = {
   context: AudioContext;
-  ready?: Promise<void>;
+  startupCancellation: AbortController;
+  onMicrophoneDisconnected: () => void;
+  startup?: Promise<boolean>;
   stream?: MediaStream;
+  removeTrackListener?: () => void;
   microphoneSource?: MediaStreamAudioSourceNode;
   captureNode?: AudioWorkletNode;
 };
@@ -13,22 +14,42 @@ type CaptureSession = {
 export class AudioInput {
   private session: CaptureSession | undefined;
 
+  private readonly captureProcessorUrl: string;
+
+  constructor(captureProcessorUrl: string) {
+    this.captureProcessorUrl = captureProcessorUrl;
+  }
+
   get running(): boolean {
     return this.session?.captureNode !== undefined;
   }
 
-  async start(onSamples: SampleHandler): Promise<void> {
-    if (this.session) return this.session.ready;
+  // Returns true for the caller that successfully starts a new capture session.
+  async start(onSamples: SampleHandler, onMicrophoneDisconnected: () => void): Promise<boolean> {
+    const existingStartup = this.session?.startup;
+    if (existingStartup) {
+      await existingStartup;
+      return false;
+    }
 
     const session: CaptureSession = {
       context: new AudioContext({ latencyHint: 'interactive' }),
+      startupCancellation: new AbortController(),
+      onMicrophoneDisconnected,
     };
     this.session = session;
-    session.ready = this.connectCapture(session, onSamples).catch(async (error: unknown) => {
-      if (this.session === session) await this.stop();
-      throw error;
+
+    const startupCanceled = new Promise<false>((resolve) => {
+      session.startupCancellation.signal.addEventListener('abort', () => resolve(false), { once: true });
     });
-    return session.ready;
+    session.startup = Promise.race([this.connectMicrophone(session, onSamples), startupCanceled])
+      .catch(async (error: unknown) => {
+        if (this.session !== session) return false;
+        await this.stop().catch(console.error);
+        throw error;
+      });
+
+    return session.startup;
   }
 
   async stop(): Promise<void> {
@@ -36,18 +57,20 @@ export class AudioInput {
     this.session = undefined;
     if (!session) return;
 
-    const { captureNode, microphoneSource, stream, context } = session;
+    const { startupCancellation, captureNode, microphoneSource, stream, context } = session;
+    startupCancellation.abort();
+    session.removeTrackListener?.();
     if (captureNode) {
       captureNode.port.onmessage = null;
       captureNode.port.close();
       captureNode.disconnect();
     }
     microphoneSource?.disconnect();
-    for (const track of stream?.getTracks() ?? []) track.stop();
+    for (const streamTrack of stream?.getTracks() ?? []) streamTrack.stop();
     if (context.state !== 'closed') await context.close();
   }
 
-  private async connectCapture(session: CaptureSession, onSamples: SampleHandler): Promise<void> {
+  private async connectMicrophone(session: CaptureSession, onSamples: SampleHandler): Promise<boolean> {
     const { context } = session;
     const mediaDevices = navigator.mediaDevices;
     const worklet = context.audioWorklet;
@@ -56,13 +79,11 @@ export class AudioInput {
     }
 
     const [stream] = await Promise.all([
-      this.openMicrophone(session, mediaDevices),
-      worklet.addModule(captureProcessorUrl),
+      this.requestMicrophoneStream(session, mediaDevices),
+      worklet.addModule(this.captureProcessorUrl),
       context.resume(),
     ]);
-    if (this.session !== session) {
-      throw new DOMException('Audio capture was canceled.', 'AbortError');
-    }
+    if (!stream || this.session !== session) return false;
 
     const microphoneSource = context.createMediaStreamSource(stream);
     session.microphoneSource = microphoneSource;
@@ -81,9 +102,13 @@ export class AudioInput {
     microphoneSource.connect(captureNode);
     // The destination pulls audio through the worklet, whose output stays silent.
     captureNode.connect(context.destination);
+    return true;
   }
 
-  private async openMicrophone(session: CaptureSession, mediaDevices: MediaDevices): Promise<MediaStream> {
+  private async requestMicrophoneStream(
+    session: CaptureSession,
+    mediaDevices: MediaDevices,
+  ): Promise<MediaStream | undefined> {
     const stream = await mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -92,12 +117,23 @@ export class AudioInput {
         autoGainControl: false,
       },
     });
+    // The permission request can deliver a stream after capture was stopped.
     if (this.session !== session) {
       for (const track of stream.getTracks()) track.stop();
-      throw new DOMException('Audio capture was canceled.', 'AbortError');
+      return undefined;
     }
 
     session.stream = stream;
+    const [track] = stream.getAudioTracks();
+    if (!track || track.readyState !== 'live') throw new Error('Microphone disconnected before capture started.');
+
+    const onTrackEnded = () => {
+      if (this.session !== session) return;
+      void this.stop().catch(console.error);
+      session.onMicrophoneDisconnected();
+    };
+    track.addEventListener('ended', onTrackEnded, { once: true });
+    session.removeTrackListener = () => track.removeEventListener('ended', onTrackEnded);
     return stream;
   }
 }

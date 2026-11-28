@@ -1,9 +1,10 @@
-import { A4_FREQUENCY, noteFrequency } from '../../../domain/music';
-import type { OscilloscopeController } from '../../../port/in/OscilloscopeController';
+import { A4_NOTE as DEFAULT_NOTE, tunerNote, type TunerNote } from '../../../domain/music';
+import type { StrobeProfile } from '../../../domain/StrobeAnalyzer';
 import './StrobeTuner.css';
 
-const DEFAULT_NOTE = 'A4';
 const CYCLES_PER_ROW = 3;
+const BYTES_PER_PIXEL = 4;
+const BRIGHTNESS_GAMMA = 1.7;
 const SCOPE_RADIUS = 4;
 const SCOPE_RGB = [8, 13, 18] as const;
 const CELL_TOP_RGB = [19, 26, 34] as const;
@@ -25,17 +26,17 @@ type StrobePlot = {
   top: number;
   width: number;
   height: number;
-  outline: Path2D;
-  row: ImageData;
+  clipPath: Path2D;
+  rowPixels: ImageData;
 };
 
-type NoteLabel = {
-  inset: number;
-  top: number;
+type LabelLayout = {
+  sideInset: number;
+  noteTop: number;
   noteFont: string;
   octaveFont: string;
-  referenceTop: number;
-  referenceFont: string;
+  frequencyTop: number;
+  frequencyFont: string;
 };
 
 export class StrobeTuner extends HTMLElement {
@@ -49,17 +50,15 @@ export class StrobeTuner extends HTMLElement {
     this.resizeCanvas(contentRect.width, contentRect.height);
   });
 
-  private controller: OscilloscopeController | null = null;
-  private noteName = DEFAULT_NOTE;
-  private referenceHz = A4_FREQUENCY;
+  private note: TunerNote = DEFAULT_NOTE;
   private guitarColor: RgbColor | undefined;
   private pixelRatio = 1;
   private plot: StrobePlot | undefined;
-  private label: NoteLabel | undefined;
-  private hasRenderedSignal = false;
+  private labelLayout: LabelLayout | undefined;
+  private hasDrawnStrobe = false;
 
   connectedCallback(): void {
-    this.updateCanvasLabel();
+    this.updateAccessibleLabel();
     if (this.canvas.parentNode !== this) this.append(this.canvas);
     this.resizeObserver.observe(this.canvas);
   }
@@ -69,81 +68,102 @@ export class StrobeTuner extends HTMLElement {
   }
 
   attributeChangedCallback(_name: string, _previous: string | null, value: string | null): void {
-    const noteName = value?.trim() || DEFAULT_NOTE;
-    const frequency = noteFrequency(noteName);
-    this.noteName = frequency === null ? DEFAULT_NOTE : noteName;
-    this.referenceHz = frequency ?? A4_FREQUENCY;
-    this.guitarColor = GUITAR_COLORS.get(this.noteName);
-    this.updateCanvasLabel();
-    this.resetDisplay();
+    this.note = tunerNote(value ?? DEFAULT_NOTE.name) ?? DEFAULT_NOTE;
+    this.guitarColor = GUITAR_COLORS.get(this.note.name);
+    this.updateAccessibleLabel();
+    this.drawIdleDisplay();
   }
 
-  setController(controller: OscilloscopeController | null): void {
-    this.controller = controller;
-    this.resetDisplay();
+  get referenceHz(): number {
+    return this.note.frequency;
   }
 
-  private updateCanvasLabel(): void {
-    this.canvas.setAttribute('aria-label', `${this.noteName} strobe, ${this.referenceHz.toFixed(2)} hertz`);
+  clear(): void {
+    if (this.hasDrawnStrobe) this.drawIdleDisplay();
   }
 
-  private resizeCanvas(width: number, height: number): void {
+  // An absent profile draws the dim scope shown during silence.
+  draw(profile: StrobeProfile | undefined, gain: number): void {
+    const { context, rowContext, plot } = this;
+    if (!context || !rowContext || !plot) return;
+
+    const { left, top, width, height, clipPath, rowPixels } = plot;
+    this.fillStrobeRow(profile, rowPixels, gain);
+
+    // Stretch one pixel row vertically to fill the rounded scope.
+    rowContext.putImageData(rowPixels, 0, 0);
+    context.save();
+    context.clip(clipPath);
+    context.drawImage(this.rowCanvas, left, top, width, height);
+    context.restore();
+    this.hasDrawnStrobe = true;
+  }
+
+  private updateAccessibleLabel(): void {
+    this.canvas.setAttribute('aria-label', `${this.note.name} strobe, ${this.referenceHz.toFixed(2)} hertz`);
+  }
+
+  private resizeCanvas(cssWidth: number, cssHeight: number): void {
     this.plot = undefined;
-    const { context, rowContext } = this;
-    if (!context || !rowContext || width <= 0 || height <= 0) return;
+    const { canvas, context, rowCanvas, rowContext } = this;
+    if (!context || !rowContext || cssWidth <= 0 || cssHeight <= 0) return;
 
-    this.pixelRatio = window.devicePixelRatio || 1;
-    this.canvas.width = Math.max(1, Math.round(width * this.pixelRatio));
-    this.canvas.height = Math.max(1, Math.round(height * this.pixelRatio));
+    const pixelRatio = window.devicePixelRatio || 1;
+    this.pixelRatio = pixelRatio;
+    canvas.width = Math.max(1, Math.round(cssWidth * pixelRatio));
+    canvas.height = Math.max(1, Math.round(cssHeight * pixelRatio));
     context.imageSmoothingEnabled = false;
 
     const style = getComputedStyle(this);
-    const pixels = (property: string) => Math.round(parseFloat(style.getPropertyValue(property)) * this.pixelRatio);
-    const scopeTop = pixels('--scope-top');
-    const scopeRight = pixels('--scope-right');
-    const scopeBottom = pixels('--scope-bottom');
-    const scopeLeft = pixels('--scope-left');
-    const plotWidth = this.canvas.width - scopeLeft - scopeRight;
-    const plotHeight = this.canvas.height - scopeTop - scopeBottom;
+    const cssLengthInCanvasPixels = (property: string) =>
+      Math.round(parseFloat(style.getPropertyValue(property)) * pixelRatio);
 
-    const fontSize = parseFloat(style.fontSize) * this.pixelRatio;
-    const noteTop = pixels('--note-top');
-    const referenceSize = pixels('--reference-size');
-    const labelTop = Number.isFinite(noteTop) ? noteTop : Math.max(0, (this.canvas.height - fontSize) / 2);
-    this.label = {
-      inset: pixels('--label-inset'),
-      top: labelTop,
+    const fontSize = parseFloat(style.fontSize) * pixelRatio;
+    const configuredNoteTop = cssLengthInCanvasPixels('--note-top');
+    const frequencyFontSize = cssLengthInCanvasPixels('--reference-size');
+    // The guitar layout uses auto to center the note vertically.
+    const noteTop = Number.isFinite(configuredNoteTop)
+      ? configuredNoteTop
+      : Math.max(0, (canvas.height - fontSize) / 2);
+    this.labelLayout = {
+      sideInset: cssLengthInCanvasPixels('--label-inset'),
+      noteTop,
       noteFont: `${style.fontWeight} ${fontSize}px ${style.fontFamily}`,
       octaveFont: `400 ${fontSize * 0.55}px ${style.fontFamily}`,
-      referenceTop: labelTop + (fontSize - referenceSize) / 2,
-      referenceFont: `${referenceSize}px ui-monospace, monospace`,
+      frequencyTop: noteTop + (fontSize - frequencyFontSize) / 2,
+      frequencyFont: `${frequencyFontSize}px ui-monospace, monospace`,
     };
+
+    const scopeTop = cssLengthInCanvasPixels('--scope-top');
+    const scopeRight = cssLengthInCanvasPixels('--scope-right');
+    const scopeBottom = cssLengthInCanvasPixels('--scope-bottom');
+    const scopeLeft = cssLengthInCanvasPixels('--scope-left');
+    const plotWidth = canvas.width - scopeLeft - scopeRight;
+    const plotHeight = canvas.height - scopeTop - scopeBottom;
 
     if (plotWidth > 0 && plotHeight > 0) {
       const pixelsPerCycle = Math.ceil(plotWidth / CYCLES_PER_ROW);
-      this.rowCanvas.width = pixelsPerCycle * CYCLES_PER_ROW;
-      this.rowCanvas.height = 1;
-      const outline = new Path2D();
-      outline.roundRect(scopeLeft, scopeTop, plotWidth, plotHeight, SCOPE_RADIUS * this.pixelRatio);
+      rowCanvas.width = pixelsPerCycle * CYCLES_PER_ROW;
+      rowCanvas.height = 1;
+      const clipPath = new Path2D();
+      clipPath.roundRect(scopeLeft, scopeTop, plotWidth, plotHeight, SCOPE_RADIUS * pixelRatio);
       this.plot = {
         left: scopeLeft,
         top: scopeTop,
         width: plotWidth,
         height: plotHeight,
-        outline,
-        row: rowContext.createImageData(this.rowCanvas.width, 1),
+        clipPath,
+        rowPixels: rowContext.createImageData(rowCanvas.width, 1),
       };
     }
-    this.resetDisplay();
+    this.drawIdleDisplay();
   }
 
-  private resetDisplay(): void {
-    const { context, canvas, pixelRatio, label } = this;
-    if (!context || !label) return;
+  private drawIdleDisplay(): void {
+    const { context, canvas, pixelRatio, labelLayout, guitarColor, plot } = this;
+    if (!context || !labelLayout) return;
 
-    const { inset, top, noteFont, octaveFont } = label;
-    this.hasRenderedSignal = false;
-    const { guitarColor, plot } = this;
+    this.hasDrawnStrobe = false;
     const cellTop = guitarColor
       ? CELL_TOP_RGB.map((channel, index) => Math.round(channel * 0.91 + guitarColor[index] * 0.09))
       : CELL_TOP_RGB;
@@ -155,84 +175,70 @@ export class StrobeTuner extends HTMLElement {
 
     if (plot) {
       context.fillStyle = `rgb(${SCOPE_RGB.join(', ')})`;
-      context.fill(plot.outline);
+      context.fill(plot.clipPath);
     }
 
-    if (guitarColor && canvas.width > inset * 2) {
+    const { sideInset } = labelLayout;
+    if (guitarColor && canvas.width > sideInset * 2) {
       const accent = new Path2D();
-      accent.roundRect(inset, 0, canvas.width - inset * 2, 2 * pixelRatio, [0, 0, 2 * pixelRatio, 2 * pixelRatio]);
+      const accentHeight = 2 * pixelRatio;
+      accent.roundRect(sideInset, 0, canvas.width - sideInset * 2, accentHeight, [0, 0, accentHeight, accentHeight]);
       context.fillStyle = `rgba(${guitarColor.join(', ')}, 0.8)`;
       context.fill(accent);
     }
 
-    const octaveStart = this.noteName.search(/-?\d/);
-    const pitch = this.noteName.slice(0, octaveStart);
-    const octave = this.noteName.slice(octaveStart);
+    this.drawNoteLabels(context, labelLayout);
+  }
+
+  private drawNoteLabels(context: CanvasRenderingContext2D, layout: LabelLayout): void {
+    const { canvas, pixelRatio, guitarColor } = this;
+    const { sideInset, noteTop, noteFont, octaveFont, frequencyTop, frequencyFont } = layout;
+    const { pitchName, octaveText } = this.note;
     const guitarAccent = guitarColor ? `rgb(${guitarColor.join(', ')})` : undefined;
 
     context.fillStyle = guitarAccent ?? '#a1b0bf';
     context.font = noteFont;
     context.textBaseline = 'top';
     context.textAlign = 'left';
-    context.fillText(pitch, inset, top);
-    const octaveLeft = inset + context.measureText(pitch).width + 2 * pixelRatio;
+    context.fillText(pitchName, sideInset, noteTop);
+    const octaveLeft = sideInset + context.measureText(pitchName).width + 2 * pixelRatio;
     context.fillStyle = guitarAccent ?? '#586c7c';
     context.font = octaveFont;
-    context.fillText(octave, octaveLeft, top + pixelRatio);
-    const referenceRight = canvas.width - inset;
-    const noteRight = octaveLeft + context.measureText(octave).width;
-    const referenceWidth = referenceRight - noteRight - 4 * pixelRatio;
-    if (referenceWidth <= 0) return;
+    context.fillText(octaveText, octaveLeft, noteTop + pixelRatio);
+    const frequencyRight = canvas.width - sideInset;
+    const noteRight = octaveLeft + context.measureText(octaveText).width;
+    const frequencyWidth = frequencyRight - noteRight - 4 * pixelRatio;
+    if (frequencyWidth <= 0) return;
 
     context.fillStyle = '#8194a3';
-    context.font = label.referenceFont;
+    context.font = frequencyFont;
     context.textAlign = 'right';
     const preciseHz = this.referenceHz.toFixed(2);
     const roundedHz = this.referenceHz.toFixed(0);
-    const formats = [`${preciseHz} Hz`, `${roundedHz} Hz`, preciseHz, roundedHz];
-    const reference = formats.find((text) => context.measureText(text).width <= referenceWidth) ?? roundedHz;
-    context.fillText(reference, referenceRight, label.referenceTop, referenceWidth);
+    const labelOptions = [`${preciseHz} Hz`, `${roundedHz} Hz`, preciseHz, roundedHz];
+    const frequencyLabel = labelOptions.find((text) => context.measureText(text).width <= frequencyWidth) ?? roundedHz;
+    context.fillText(frequencyLabel, frequencyRight, frequencyTop, frequencyWidth);
   }
 
-  draw(gain: number): void {
-    const { context, rowContext, plot, controller } = this;
-    if (!context || !rowContext || !plot) return;
-    if (!controller?.running) {
-      if (this.hasRenderedSignal) this.resetDisplay();
-      return;
-    }
-
-    const { left, top, width, height, outline, row } = plot;
-    const profile = gain > 0 ? controller.profileFor(this.referenceHz) : undefined;
-    this.fillStrobeRow(profile, row, gain);
-
-    rowContext.putImageData(row, 0, 0);
-    context.save();
-    context.clip(outline);
-    context.drawImage(this.rowCanvas, left, top, width, height);
-    context.restore();
-    this.hasRenderedSignal = true;
-  }
-
-  private fillStrobeRow(profile: Readonly<Float32Array> | undefined, row: ImageData, gain: number): void {
-    const { data } = row;
-    const pixelsPerCycle = row.width / CYCLES_PER_ROW;
+  private fillStrobeRow(profile: StrobeProfile | undefined, rowPixels: ImageData, gain: number): void {
+    const { data } = rowPixels;
+    const pixelsPerCycle = rowPixels.width / CYCLES_PER_ROW;
     const phaseBinsPerPixel = (profile?.length ?? 0) / pixelsPerCycle;
     const [backgroundRed, backgroundGreen, backgroundBlue] = SCOPE_RGB;
     const [strobeRed, strobeGreen, strobeBlue] = this.guitarColor ?? CHROMATIC_RGB;
 
     // Reverse phase so sharp notes drift right and flat notes drift left.
-    for (let x = 0, pixel = 0; x < pixelsPerCycle; x++, pixel += 4) {
-      let level = 0;
+    for (let x = 0, pixel = 0; x < pixelsPerCycle; x++, pixel += BYTES_PER_PIXEL) {
+      let signalLevel = 0;
       if (profile) {
-        const phase = x === 0 ? 0 : (pixelsPerCycle - x) * phaseBinsPerPixel;
-        const bin = Math.floor(phase);
+        const binPosition = x === 0 ? 0 : (pixelsPerCycle - x) * phaseBinsPerPixel;
+        const bin = Math.floor(binPosition);
         const nextBin = bin + 1 === profile.length ? 0 : bin + 1;
-        const fraction = phase - bin;
+        const fraction = binPosition - bin;
         const sample = profile[bin] + fraction * (profile[nextBin] - profile[bin]);
-        level = sample * gain + 0.2;
+        signalLevel = sample * gain + 0.2;
       }
-      const brightness = Math.max(0, Math.min(1, level)) ** 1.7;
+      const brightness = Math.max(0, Math.min(1, signalLevel)) ** BRIGHTNESS_GAMMA;
       const opacity = 0.025 + brightness * 0.94;
       data[pixel] = backgroundRed + (strobeRed - backgroundRed) * opacity;
       data[pixel + 1] = backgroundGreen + (strobeGreen - backgroundGreen) * opacity;
@@ -240,7 +246,7 @@ export class StrobeTuner extends HTMLElement {
       data[pixel + 3] = 255;
     }
 
-    const cycleBytes = pixelsPerCycle * 4;
+    const cycleBytes = pixelsPerCycle * BYTES_PER_PIXEL;
     for (let start = cycleBytes; start < data.length; start += cycleBytes) {
       data.copyWithin(start, 0, cycleBytes);
     }
