@@ -21,8 +21,8 @@ export class OscilloscopeController {
     return this.audioInput.stop();
   }
 
-  read(output: number[] | Float32Array, frequency: number): void {
-    if (this.oscilloscope) this.oscilloscope.read(output, frequency);
-    else output.fill(0);
+  read(outputWindow: number[] | Float32Array, referenceHz: number): void {
+    if (this.oscilloscope) this.oscilloscope.read(outputWindow, referenceHz);
+    else outputWindow.fill(0);
   }
 }

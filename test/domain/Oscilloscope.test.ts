@@ -35,12 +35,12 @@ test('reads the last complete cycle across a ring wrap', () => {
   assert.deepEqual(Array.from(output), [8, 9, 10, 11]);
 
   scope.push(ramp(15, 2));
-  const resized = Array<number>(2);
-  scope.read(resized, 25);
-  assert.deepEqual(resized, [12, 14]);
+  const smallerWindow = Array<number>(2);
+  scope.read(smallerWindow, 25);
+  assert.deepEqual(smallerWindow, [12, 14]);
 });
 
-test('interpolates fractional positions at the oldest retained edge', () => {
+test('interpolates when the first point needs the oldest sample in the buffer', () => {
   const scope = new Oscilloscope(50);
   const output = new Float32Array(5);
 
@@ -50,7 +50,7 @@ test('interpolates fractional positions at the oldest retained edge', () => {
   assert.deepEqual(Array.from(output), [2.5, 3, 3.5, 4, 4.5]);
 });
 
-test('advances at a reference boundary rounded down by multiplication', () => {
+test('selects the new window when the latest sample lands exactly on a cycle boundary', () => {
   const scope = new Oscilloscope(100);
   const output = Array<number>(1);
 

@@ -5,26 +5,27 @@ customElements.define('strobe-tuner', StrobeTuner);
 
 const controller = new OscilloscopeController();
 const tuner = document.querySelector<StrobeTuner>('strobe-tuner')!;
-const microphone = document.querySelector<HTMLButtonElement>('#microphone')!;
-const status = document.querySelector<HTMLElement>('#audio-status')!;
+const microphoneButton = document.querySelector<HTMLButtonElement>('#microphone')!;
+const captureStatus = document.querySelector<HTMLElement>('#audio-status')!;
+const startMicrophoneLabel = microphoneButton.textContent;
 
 tuner.setController(controller);
 
-microphone.addEventListener('click', async () => {
-  microphone.disabled = true;
-  status.textContent = '';
+microphoneButton.addEventListener('click', async () => {
+  microphoneButton.disabled = true;
+  captureStatus.textContent = '';
   try {
     if (controller.running) await controller.stop();
     else await controller.start();
   } catch (error) {
-    status.textContent = error instanceof Error ? error.message : 'Microphone capture failed.';
+    captureStatus.textContent = error instanceof Error ? error.message : 'Microphone capture failed.';
   } finally {
-    microphone.textContent = controller.running ? 'Stop microphone' : 'Start microphone';
-    microphone.disabled = false;
+    microphoneButton.textContent = controller.running ? 'Stop microphone' : startMicrophoneLabel;
+    microphoneButton.disabled = false;
   }
 });
 
 window.addEventListener('pagehide', () => {
-  microphone.textContent = 'Start microphone';
+  microphoneButton.textContent = startMicrophoneLabel;
   void controller.stop().catch(console.error);
 });

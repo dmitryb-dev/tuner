@@ -4,24 +4,29 @@ declare function registerProcessor(
   processor: new () => { process(inputs: Float32Array[][]): boolean },
 ): void;
 
+const SAMPLE_BLOCK_SIZE = 1024;
+
 class AudioCaptureProcessor extends AudioWorkletProcessor {
-  private readonly block = new Float32Array(1024);
-  private buffered = 0;
+  private readonly sampleBlock = new Float32Array(SAMPLE_BLOCK_SIZE);
+  private bufferedSamples = 0;
 
   process(inputs: Float32Array[][]): boolean {
-    const channel = inputs[0]?.[0];
-    if (!channel) return true;
+    const monoSamples = inputs[0]?.[0];
+    if (!monoSamples) return true;
 
-    let offset = 0;
-    while (offset < channel.length) {
-      const length = Math.min(channel.length - offset, this.block.length - this.buffered);
-      this.block.set(channel.subarray(offset, offset + length), this.buffered);
-      offset += length;
-      this.buffered += length;
+    let inputOffset = 0;
+    while (inputOffset < monoSamples.length) {
+      const remainingInput = monoSamples.length - inputOffset;
+      const remainingSpace = this.sampleBlock.length - this.bufferedSamples;
+      const samplesToCopy = Math.min(remainingInput, remainingSpace);
+      const nextInputOffset = inputOffset + samplesToCopy;
+      this.sampleBlock.set(monoSamples.subarray(inputOffset, nextInputOffset), this.bufferedSamples);
+      inputOffset = nextInputOffset;
+      this.bufferedSamples += samplesToCopy;
 
-      if (this.buffered === this.block.length) {
-        this.port.postMessage(this.block);
-        this.buffered = 0;
+      if (this.bufferedSamples === this.sampleBlock.length) {
+        this.port.postMessage(this.sampleBlock);
+        this.bufferedSamples = 0;
       }
     }
     return true;
