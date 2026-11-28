@@ -1,11 +1,21 @@
+:root {
+  --page-background: #0b0e12;
+  --panel-border: #252e37;
+  --text: #e5eaf0;
+  --text-secondary: #9caeae;
+  --control-accent: #a2f0d1;
+  --focus-ring: #77dfc2;
+  --error-text: #f0afaf;
+}
+
 body {
   margin: 0;
-  background: #0b0e12;
+  background: var(--page-background);
 }
 
 tuner-page {
-  --control-accent: #a2f0d1;
-  --focus-ring: #77dfc2;
+  --page-inset: clamp(10px, 2vw, 20px);
+  --shadow-clearance: calc(var(--page-inset) + 4px);
   display: flex;
   box-sizing: border-box;
   flex-direction: column;
@@ -13,10 +23,11 @@ tuner-page {
   block-size: 100vh;
   block-size: 100dvh;
   min-block-size: 400px;
-  padding: clamp(10px, 2vw, 20px);
-  background: radial-gradient(ellipse at top, #18212b, transparent 55%);
+  padding: var(--page-inset);
+  padding-block-end: var(--shadow-clearance);
+  background: radial-gradient(ellipse 90% 48% at top, #10161b, transparent 75%);
   color-scheme: dark;
-  color: #e5eaf0;
+  color: var(--text);
   font: 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
@@ -25,22 +36,18 @@ tuner-page {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid #29343e;
-  border-radius: 12px;
-  background: linear-gradient(#18212a, #11171e);
 }
 
 .tuning-hint {
   margin: 0;
-  color: #a4b3bf;
+  color: var(--text-secondary);
   font-size: 11px;
   line-height: 1.5;
   text-align: center;
 }
 
 .tuning-hint span {
-  color: #d8e4ec;
+  color: var(--text);
   font-size: 12px;
   font-weight: 600;
 }
@@ -55,8 +62,8 @@ tuner-page {
   padding-inline: 10px;
   border: 1px solid #34414c;
   border-radius: 8px;
-  background: #141d26;
-  color: #c6d1d9;
+  box-shadow: 0 2px 5px #0004;
+  color: var(--text-secondary);
   font-size: 13px;
   font-weight: 550;
   cursor: pointer;
@@ -64,11 +71,11 @@ tuner-page {
 
 .guitar-mode:hover {
   border-color: #59707c;
+  color: var(--text);
 }
 
 .guitar-mode:has(input:checked) {
-  border-color: #42695b;
-  background: #1b332d;
+  border-color: #628c80;
   color: var(--control-accent);
 }
 
@@ -86,10 +93,23 @@ tuner-page {
 }
 
 .tuner-layout-slot {
+  isolation: isolate;
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-block-size: 0;
+}
+
+.tuner-layout-slot::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block-end: calc(-1 * var(--shadow-clearance));
+  inset-inline: calc(-1 * var(--page-inset));
+  block-size: calc(2 * var(--shadow-clearance));
+  background: radial-gradient(ellipse closest-side at center 58%, #0003, #0002 55%, transparent);
+  pointer-events: none;
 }
 
 :where(.tuner-layout) {
@@ -97,8 +117,12 @@ tuner-page {
   flex: 1;
   min-block-size: 0;
   min-inline-size: 0;
-  gap: 4px;
+  gap: 1px;
   overflow: hidden;
+  border: 1px solid var(--panel-border);
+  border-block-start-color: #2e3842;
+  border-radius: 10px;
+  background: var(--panel-border);
 }
 
 .tuner-layout > strobe-tuner {

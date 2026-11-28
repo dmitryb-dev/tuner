@@ -13,8 +13,9 @@
   padding: 0;
   border: 1px solid var(--control-accent);
   border-radius: 8px;
+  box-shadow: 0 2px 5px #0004, inset 0 1px #ffffff0a;
   background: var(--control-accent);
-  color: #10251d;
+  color: var(--page-background);
   cursor: pointer;
   transition: background-color 150ms, border-color 150ms;
 }
@@ -32,13 +33,13 @@
 }
 
 .microphone-controls button.running {
-  border-color: #446b5b;
-  background: #243b33;
-  color: var(--control-accent);
+  --stop-accent: #e88e74;
+  border-color: var(--stop-accent);
+  background: var(--stop-accent);
 }
 
 .microphone-controls button.running:hover {
-  border-color: var(--focus-ring);
+  background: #f5a990;
 }
 
 .microphone-controls button.running::before {
@@ -58,7 +59,7 @@
 
 .microphone-controls [role="status"] {
   min-inline-size: 0;
-  color: #f0afaf;
+  color: var(--error-text);
   font-size: 12px;
   overflow-wrap: anywhere;
 }

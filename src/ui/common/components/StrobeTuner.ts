@@ -5,9 +5,16 @@ import './StrobeTuner.css';
 const CYCLES_PER_ROW = 3;
 const BYTES_PER_PIXEL = 4;
 const BRIGHTNESS_GAMMA = 1.7;
+const BRIGHTNESS_OFFSET = 0.2;
+const ZERO_SIGNAL_BRIGHTNESS = BRIGHTNESS_OFFSET ** BRIGHTNESS_GAMMA;
+const ZERO_SIGNAL_OPACITY = 0.04;
+const MIN_STROBE_OPACITY = 0.015;
+const PEAK_STROBE_OPACITY = 0.965;
+const STROBE_OPACITY_SCALE = (PEAK_STROBE_OPACITY - ZERO_SIGNAL_OPACITY) / (1 - ZERO_SIGNAL_BRIGHTNESS);
 const SCOPE_RADIUS = 4;
 const SCOPE_RGB = [8, 13, 18] as const;
-const CELL_TOP_RGB = [22, 30, 39] as const;
+const PANEL_HIGHLIGHT_RGB = [19, 26, 34] as const;
+const PANEL_BASE_COLOR = '#0d131a';
 const CHROMATIC_RGB = [120, 156, 170] as const;
 
 type RgbColor = readonly [red: number, green: number, blue: number];
@@ -164,13 +171,13 @@ export class StrobeTuner extends HTMLElement {
     if (!context || !labelLayout) return;
 
     this.hasDrawnStrobe = false;
-    const cellTop = guitarColor
-      ? CELL_TOP_RGB.map((channel, index) => Math.round(channel * 0.91 + guitarColor[index] * 0.09))
-      : CELL_TOP_RGB;
-    const cellBackground = context.createLinearGradient(0, 0, 0, canvas.height);
-    cellBackground.addColorStop(0, `rgb(${cellTop.join(', ')})`);
-    cellBackground.addColorStop(1, '#10161e');
-    context.fillStyle = cellBackground;
+    const panelHighlight = guitarColor
+      ? PANEL_HIGHLIGHT_RGB.map((channel, index) => Math.round(channel * 0.91 + guitarColor[index] * 0.09))
+      : PANEL_HIGHLIGHT_RGB;
+    const panelBackground = context.createLinearGradient(0, 0, 0, canvas.height);
+    panelBackground.addColorStop(0, `rgb(${panelHighlight.join(', ')})`);
+    panelBackground.addColorStop(1, PANEL_BASE_COLOR);
+    context.fillStyle = panelBackground;
     context.fillRect(0, 0, canvas.width, canvas.height);
 
     if (plot) {
@@ -196,13 +203,13 @@ export class StrobeTuner extends HTMLElement {
     const { pitchName, octaveText } = this.note;
     const guitarAccent = guitarColor ? `rgb(${guitarColor.join(', ')})` : undefined;
 
-    context.fillStyle = guitarAccent ?? '#c4d0dc';
+    context.fillStyle = guitarAccent ?? '#a1b0bf';
     context.font = noteFont;
     context.textBaseline = 'top';
     context.textAlign = 'left';
     context.fillText(pitchName, sideInset, noteTop);
     const octaveLeft = sideInset + context.measureText(pitchName).width + 2 * pixelRatio;
-    context.fillStyle = guitarAccent ?? '#8a9dad';
+    context.fillStyle = guitarAccent ?? '#718493';
     context.font = octaveFont;
     context.fillText(octaveText, octaveLeft, noteTop + pixelRatio);
     const frequencyRight = canvas.width - sideInset;
@@ -210,7 +217,7 @@ export class StrobeTuner extends HTMLElement {
     const frequencyWidth = frequencyRight - noteRight - 4 * pixelRatio;
     if (frequencyWidth <= 0) return;
 
-    context.fillStyle = '#a0b1bd';
+    context.fillStyle = '#8194a3';
     context.font = frequencyFont;
     context.textAlign = 'right';
     const preciseHz = this.referenceHz.toFixed(2);
@@ -236,10 +243,13 @@ export class StrobeTuner extends HTMLElement {
         const nextBin = bin + 1 === profile.length ? 0 : bin + 1;
         const fraction = binPosition - bin;
         const sample = profile[bin] + fraction * (profile[nextBin] - profile[bin]);
-        signalLevel = sample * gain + 0.2;
+        signalLevel = sample * gain + BRIGHTNESS_OFFSET;
       }
       const brightness = Math.max(0, Math.min(1, signalLevel)) ** BRIGHTNESS_GAMMA;
-      const opacity = 0.025 + brightness * 0.94;
+      const opacity = Math.max(
+        MIN_STROBE_OPACITY,
+        ZERO_SIGNAL_OPACITY + (brightness - ZERO_SIGNAL_BRIGHTNESS) * STROBE_OPACITY_SCALE,
+      );
       data[pixel] = backgroundRed + (strobeRed - backgroundRed) * opacity;
       data[pixel + 1] = backgroundGreen + (strobeGreen - backgroundGreen) * opacity;
       data[pixel + 2] = backgroundBlue + (strobeBlue - backgroundBlue) * opacity;
