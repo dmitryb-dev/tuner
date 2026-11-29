@@ -38,12 +38,22 @@ export class TunerPage extends HTMLElement {
     stillHint.textContent = 'Still = in tune';
     tuningHint.append(stillHint, document.createElement('br'), '← Flat · Sharp →');
 
+    const logo = document.createElement('img');
+    logo.src = `${import.meta.env.BASE_URL}logo.svg`;
+    logo.alt = '';
+    logo.width = 34;
+    logo.height = 34;
+
+    const tuningGuide = document.createElement('div');
+    tuningGuide.className = 'tuning-guide';
+    tuningGuide.append(logo, tuningHint);
+
     const modeLabel = document.createElement('label');
     modeLabel.className = 'guitar-mode';
     modeLabel.append(this.guitarCheckbox, 'Guitar');
 
     this.toolbar.className = 'tuner-toolbar';
-    this.toolbar.append(this.microphoneControls.element, tuningHint, modeLabel);
+    this.toolbar.append(this.microphoneControls.element, tuningGuide, modeLabel);
     this.layoutContainer.className = 'tuner-layout-slot';
   }
 
