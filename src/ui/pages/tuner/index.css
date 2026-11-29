@@ -23,7 +23,8 @@ tuner-page {
   block-size: 100vh;
   block-size: 100dvh;
   min-block-size: 400px;
-  padding: var(--page-inset);
+  padding-inline: var(--page-inset);
+  padding-block-start: var(--page-inset);
   padding-block-end: var(--shadow-clearance);
   background: radial-gradient(ellipse 90% 48% at top, #10161b, transparent 75%);
   color-scheme: dark;
@@ -42,6 +43,7 @@ tuner-page {
   display: flex;
   align-items: center;
   gap: 8px;
+  transform: translateX(-18px);
 }
 
 .tuning-hint {
@@ -134,4 +136,11 @@ tuner-page {
 .tuner-layout > strobe-tuner {
   block-size: auto;
   min-block-size: 0;
+}
+
+@media (max-width: 700px) {
+  tuner-page {
+    padding-block-start: calc(var(--page-inset) + 5px);
+    padding-block-end: calc(var(--shadow-clearance) + 5px);
+  }
 }
